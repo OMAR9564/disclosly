@@ -79,7 +79,9 @@ services:
       - edge
       - sandbox_net
     tmpfs:
-      - /tmp/prometheus
+      # Owned by the image's `app` user (uid 10001). Without uid/gid, `docker restart` (and a
+      # host reboot) remounts it as root 0755 and every request fails writing metrics.
+      - /tmp/prometheus:uid=10001,gid=10001,mode=0700
     depends_on:
       postgres:
         condition: service_healthy
