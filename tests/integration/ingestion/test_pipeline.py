@@ -66,7 +66,7 @@ def _pipeline(
     kap_parser: Any = None,
 ) -> Pipeline:
     adapters = [
-        SourceAdapter("sec", sec, frozenset({"us"}), company_facts=_sec_facts),
+        SourceAdapter("sec", sec, frozenset({"us"}), company_facts=_sec_facts, immutable_urls=True),
         SourceAdapter("kap", kap, frozenset({"bist"})),
     ]
     if kap_parser is not None:
@@ -210,6 +210,51 @@ async def test_new_hash_at_known_url_supersedes(engine: Engine, tmp_path: Path) 
     assert rows[0].supersedes_id is None
     assert rows[1].supersedes_id == rows[0].id
     assert rows[0].content_hash != rows[1].content_hash
+
+
+async def test_stored_sec_filing_is_not_fetched_again(engine: Engine, tmp_path: Path) -> None:
+    # An SEC archive URL names one accession, so its content never changes; a re-fetch that
+    # hashes differently must not create a new version.
+    sec, kap = _sources()
+    pipeline = _pipeline(engine, sec, kap, tmp_path)
+    await pipeline.run([AAPL], SINCE)
+    before = _snapshot(engine)
+    sec.bodies[SEC_URL] += b"\n<!-- served differently -->\n"
+    summary = await pipeline.run([AAPL], SINCE)
+    assert (summary.fetched, summary.skipped) == (0, 1)
+    assert sec.fetches == [SEC_URL]
+    assert _snapshot(engine) == before
+
+
+async def test_sec_facts_skip_superseded_versions(engine: Engine, tmp_path: Path) -> None:
+    sec, kap = _sources()
+    pipeline = _pipeline(engine, sec, kap, tmp_path)
+    await pipeline.run([AAPL], SINCE)
+    docs = schema.documents
+    with engine.begin() as conn:
+        current = conn.execute(select(docs)).one()
+        # An older version of the same filing, as earlier runs stored them. It comes last in
+        # a plain scan, so a map built from the scan order would pick it.
+        old = conn.execute(
+            docs.insert()
+            .values(
+                company_id=current.company_id, source=current.source,
+                doc_type=current.doc_type, period=current.period,
+                published_at=current.published_at, source_url=current.source_url,
+                content_hash="f" * 64, language=current.language, status=current.status,
+                attempts=0,
+            )
+            .returning(docs.c.id)
+        ).scalar_one()  # fmt: skip
+        conn.execute(docs.update().where(docs.c.id == current.id).values(supersedes_id=old))
+    await pipeline.run([AAPL], SINCE)
+    with engine.connect() as conn:
+        on_old = conn.execute(
+            select(func.count())
+            .select_from(schema.financial_facts)
+            .where(schema.financial_facts.c.source_document_id == old)
+        ).scalar_one()
+    assert on_old == 0
 
 
 async def test_disk_guard_refuses_fetches(engine: Engine, tmp_path: Path) -> None:

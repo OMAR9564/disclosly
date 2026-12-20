@@ -65,7 +65,7 @@ The owner maintains a versioned golden set of at least 50 questions (Turkish and
 ### Edge Cases
 
 - A source is unreachable, rate-limits the request, or returns an error: the pipeline backs off, records the failure for that document, continues with the others, and a later run retries it.
-- A document's content changes at the same URL (e.g. a corrected filing): it is treated as a new version by content hash; the previous version is not silently overwritten.
+- A document's content changes at the same URL (e.g. a corrected filing): it is treated as a new version by content hash; the previous version is not silently overwritten. Only the current version is searched and read for facts. SEC archive URLs name one accession and never change (a correction is a new filing at a new URL), so a stored SEC URL is not fetched again (changed 2026-12-20: re-fetched SEC filings hashed differently and created a new version every run).
 - A KAP PDF is scanned (image-only): text is obtained through OCR; if OCR fails the document is marked as failed, not stored empty.
 - A document cannot be parsed into sections: it is still chunked with a generic section label rather than dropped, and the case is logged.
 - A single table is larger than the chunk size: the table is split only at row boundaries, with header context repeated.

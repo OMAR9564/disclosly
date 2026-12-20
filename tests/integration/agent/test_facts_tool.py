@@ -121,3 +121,25 @@ async def test_a_reported_q4_figure_wins_over_the_year_end(facts_corpus: Corpus)
         ("f:703", "2025-FY"),
         ("f:704", "2025-Q4"),
     ]
+
+
+async def test_skips_facts_from_superseded_documents(facts_corpus: Corpus) -> None:
+    # Document 21 is the newer version of document 20 (same filing, fetched again). Each
+    # carries the same figure; only the current version may answer, or every re-fetch
+    # repeats the figure once more.
+    with facts_corpus.engine.begin() as conn:
+        conn.execute(
+            insert(schema.financial_facts),
+            [
+                {"id": 801, "company_id": 2, "metric": "revenue", "period": "2024-FY",
+                 "value": Decimal("391"), "unit": "billion", "currency": "USD",
+                 "source_document_id": 20, "source_ref": "Revenues"},
+                {"id": 802, "company_id": 2, "metric": "revenue", "period": "2024-FY",
+                 "value": Decimal("391"), "unit": "billion", "currency": "USD",
+                 "source_document_id": 21, "source_ref": "Revenues"},
+            ],
+        )  # fmt: skip
+    items = await get_financial_facts(
+        facts_corpus.engine, ticker="AAPL", metrics=["revenue"], periods=["2024-FY"]
+    )
+    assert [i.cite_id for i in items] == ["f:802"]

@@ -4,7 +4,8 @@ import asyncio
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, exists, select
+from sqlalchemy.orm import aliased
 
 from ingestion import schema
 from ingestion.models import Period
@@ -127,6 +128,7 @@ def _query(
     engine: Engine, ticker: str, metrics: list[str], periods: list[str], language: Language
 ) -> list[SeenItem]:
     facts, companies, docs = schema.financial_facts, schema.companies, schema.documents
+    newer = aliased(docs)
     # YYYY-Q4 asked: the year-end balance sheet (YYYY-FY) can answer its balance-sheet metrics.
     year_ends = {f"{p[:4]}-FY": p for p in periods if p.endswith("-Q4")}
     wanted = list(dict.fromkeys([*periods, *year_ends]))
@@ -154,6 +156,9 @@ def _query(
             companies.c.ticker == ticker,
             facts.c.metric.in_(metrics),
             facts.c.period.in_(wanted),
+            # A re-fetched filing supersedes its earlier version; like search, read only the
+            # current version, or each re-fetch repeats every figure once more.
+            ~exists().where(newer.c.supersedes_id == docs.c.id),
         )
         # The figure as first reported comes before restatements in later reports.
         .order_by(facts.c.metric, facts.c.period, docs.c.period != facts.c.period, facts.c.id)
