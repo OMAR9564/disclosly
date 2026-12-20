@@ -226,8 +226,14 @@ jobs:
         with:
           node-version-file: web/.nvmrc
       - run: uv sync
+      # Temporary: orjson 3.13.0 (via langgraph and langsmith) has no fixed release for
+      # PYSEC-2026-4403..4406. Remove these --ignore-vuln flags once orjson ships a fix.
       - name: pip-audit (runtime dependencies)
-        run: uv export --frozen --no-dev --format requirements-txt | uv run pip-audit -r /dev/stdin --strict
+        run: >-
+          uv export --frozen --no-dev --format requirements-txt
+          | uv run pip-audit -r /dev/stdin --strict
+          --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
+          --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
       # Runtime dependencies only, like pip-audit above (research.md R11).
       - name: npm audit (runtime dependencies)
         run: npm --prefix web audit --audit-level=high --omit=dev
