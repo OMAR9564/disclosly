@@ -548,13 +548,17 @@ class Pipeline:
         """Quarters KAP reports only inside a longer span (the Q4 income statement, cash-flow
         lines given year to date), derived across the company's stored financial reports."""
         docs, facts = schema.documents, schema.financial_facts
+        current = ~exists().where(aliased(docs).c.supersedes_id == docs.c.id)
         spans: list[Span] = []
         with self._engine.connect() as conn:
+            # A corrected report supersedes the earlier version; only current versions count,
+            # so the correction's quarters are not hidden by the old report's.
             reports = conn.execute(
                 select(docs.c.id).where(
                     docs.c.company_id == company_id,
                     docs.c.doc_type == DocType.KAP_FINANCIAL_REPORT.value,
                     docs.c.status.in_(DONE_STATUSES),
+                    current,
                 )
             ).scalars()
             for document_id in reports:
@@ -584,7 +588,11 @@ class Pipeline:
                     source_ref=r.source_ref,
                     derived=r.derived,
                 )
-                for r in conn.execute(select(facts).where(facts.c.company_id == company_id))
+                for r in conn.execute(
+                    select(facts)
+                    .join(docs, docs.c.id == facts.c.source_document_id)
+                    .where(facts.c.company_id == company_id, current)
+                )
             ]
         quarters = derive_quarters(spans, stored)
         stored_keys = {f.key for f in stored}

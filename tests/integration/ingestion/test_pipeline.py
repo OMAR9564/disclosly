@@ -394,3 +394,53 @@ async def test_rechunk_fetches_and_parses_like_ingestion(engine: Engine, tmp_pat
     # The fixture KAP document is an annual report: its content is the PDF attachment.
     assert seen[KAP_URL]["format"] == "pdf"
     assert seen[KAP_URL]["disclosure_index"] == KAP_URL.rsplit("/", 1)[-1]
+
+
+async def test_kap_quarters_use_the_current_report_version(engine: Engine, tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from ingestion.adapters import kap_document_facts
+
+    url = "https://www.kap.org.tr/tr/Bildirim/1512543"
+    remote = replace(
+        kap_remote(url),
+        doc_type=DocType.KAP_FINANCIAL_REPORT,
+        period="2025-Q3",
+        extra={"format": "kap_json", "disclosure_index": "1512543"},
+    )
+    body = (FIXTURES / "kap" / "detail_financial_report.json").read_bytes()
+    kap = FakeSource("THYAO", [remote], {url: body})
+    sec, _ = _sources()
+    pipeline = _pipeline(engine, sec, kap, tmp_path)
+    pipeline._adapters[1].document_facts = kap_document_facts
+    await pipeline.run([THYAO], SINCE)
+    kap.bodies[url] = body + b" "  # a corrected report at the same URL
+    await pipeline.run([THYAO], SINCE)
+    header = [
+        "Kalem", "Kavram", "Dipnot",
+        "Cari Dönem 01.01.2025 - 30.09.2025", "Cari Dönem 01.01.2025 - 30.06.2025",
+    ]  # fmt: skip
+    rows = [["Amortisman ve İtfa Gideri ile İlgili Düzeltmeler", "", "", "45", "25"]]
+    docs, facts = schema.documents, schema.financial_facts
+    with engine.begin() as conn:
+        old, current = conn.execute(select(docs.c.id).order_by(docs.c.id)).scalars().all()
+        company_id = int(
+            conn.execute(select(docs.c.company_id).where(docs.c.id == current)).scalar_one()
+        )
+        for document_id in (old, current):
+            conn.execute(
+                schema.tables.insert().values(document_id=document_id, header=header, rows=rows)
+            )
+    pipeline._kap_quarters(company_id)
+    with engine.connect() as conn:
+        quarter = (
+            conn.execute(
+                select(facts.c.source_document_id).where(
+                    facts.c.metric == "depreciation_amortization", facts.c.period == "2025-Q3"
+                )
+            )
+            .scalars()
+            .all()
+        )
+    # The Q3 figure is derived from the current report; the superseded one is not read.
+    assert quarter == [current]
