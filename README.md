@@ -66,8 +66,9 @@ engine on, idle):
 | caddy | 18.8 MiB | 64 MiB |
 | redis | 3.5 MiB | 160 MiB |
 
-`api` during a deep run is not measured yet; it is recorded with the Phase 4 production check
-(`evals/reports/phase4-<date>.md`). The Phase 1 idle figure for `api` was 133.7 MiB.
+After three deep runs on 2026-12-20 `api` used 242.6 MiB and `search` 1.29 GiB of its 1.5 GiB
+([evals/reports/phase4-2026-12-20.md](evals/reports/phase4-2026-12-20.md)). The Phase 1 idle
+figure for `api` was 133.7 MiB.
 
 Search latency on the server (2026-10-20, 2 vCPU, 204 searches, no cache): p50 0.61 s,
 p95 0.88 s (target p95 < 1 s). One search process with both models loaded uses about 1.4 GiB.
@@ -138,8 +139,15 @@ uv sync && npm --prefix web ci
 make lint typecheck test
 ```
 
+## Contributors
+
+- Omar Alfarouk Almohamad ([@OMAR9564](https://github.com/OMAR9564)): maintainer.
+- Ghazal ([@MRGhazal1111](https://github.com/MRGhazal1111)): Phase 4 end-to-end QA runbook
+  ([docs/phase-4-e2e-qa.md](docs/phase-4-e2e-qa.md)).
+
 ## Documentation
 
 - [docs/runbook.md](docs/runbook.md): provisioning, deploy, rollback and repository settings.
+- [docs/phase-4-e2e-qa.md](docs/phase-4-e2e-qa.md): manual end-to-end check of the multi-agent flow.
 - [specs/](specs/): feature specifications, plans and tasks (Spec Kit).
 - [PROJECT_SPEC.md](PROJECT_SPEC.md): full product and technical specification.

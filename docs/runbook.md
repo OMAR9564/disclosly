@@ -847,7 +847,8 @@ dc exec postgres psql -U disclosly disclosly -c \
 
 Measured 2026-10-26 on the server, graph engine on, idle: `api` 238.8 MiB of 512 MiB (47%),
 `sandbox` 41.2 MiB of 128 MiB. One calculation container running a 5 s batch peaked at
-18.3 MiB of its 512 MiB limit; at most two run at once. To measure again:
+18.3 MiB of its 512 MiB limit; at most two run at once. On 2026-12-20, after three deep runs,
+`api` used 242.6 MiB (47%) and `search` 1.29 GiB of 1.5 GiB (86%). To measure again:
 
 ```bash
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.MemPerc}}'                 # server
