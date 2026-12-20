@@ -17,7 +17,9 @@ def sec_adapter(source: SecSource) -> SourceAdapter:
     async def company_facts(company: Company, accessions: Mapping[str, int]) -> list[FactDraft]:
         return extract_sec_facts(await source.company_facts(company), accessions)
 
-    return SourceAdapter("sec", source, frozenset({"us"}), company_facts=company_facts)
+    return SourceAdapter(
+        "sec", source, frozenset({"us"}), company_facts=company_facts, immutable_urls=True
+    )
 
 
 def kap_document_facts(

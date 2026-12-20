@@ -2,7 +2,9 @@
 
 A document is skipped when `(source_url, content_hash)` already exists and reached `chunked`
 or `embedded`. Rows left in `fetched`/`parsed` by an interrupted run and rows in `failed` are
-processed again. A new hash at a known URL creates a new row that supersedes the old one.
+processed again. A new hash at a known URL creates a new row that supersedes the old one,
+except for sources whose URLs are immutable (SEC archives: one accession per URL), where a
+stored URL is not fetched again.
 Document text is untrusted data: it is stored as-is and never interpreted.
 """
 
@@ -15,8 +17,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from sqlalchemy import Connection, Engine, delete, insert, or_, select, true, update
+from sqlalchemy import Connection, Engine, delete, exists, insert, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import aliased
 
 from ingestion import schema
 from ingestion.chunk import ChunkDraft, ChunkerConfig, TokenCounter, chunk_document
@@ -69,6 +72,9 @@ class SourceAdapter:
     parser: Parser = default_parser
     document_facts: DocumentFacts | None = None
     company_facts: CompanyFacts | None = None
+    # The content at a URL never changes (SEC archive URLs name one accession; a correction
+    # is a new filing at a new URL), so a stored URL is skipped without a fetch.
+    immutable_urls: bool = False
 
 
 @dataclass
@@ -215,6 +221,9 @@ class Pipeline:
         if self._size_bytes() > self._disk_limit_bytes:
             raise DiskLimitReached
         log = {"ticker": remote.ticker, "source": adapter.name, "url": remote.source_url}
+        if adapter.immutable_urls and self._url_done(remote.source_url):
+            summary.skipped += 1
+            return
         try:
             content = await adapter.source.fetch(remote)
         except Exception as exc:
@@ -271,6 +280,17 @@ class Pipeline:
                     select(table.c.id).where(table.c.ticker == company.ticker)
                 ).scalar_one()
             )
+
+    def _url_done(self, source_url: str) -> bool:
+        docs = schema.documents
+        with self._engine.connect() as conn:
+            return conn.execute(
+                select(
+                    exists().where(
+                        docs.c.source_url == source_url, docs.c.status.in_(DONE_STATUSES)
+                    )
+                )
+            ).scalar_one()
 
     def _claim_document(
         self, source: SourceName, company_id: int, remote: RemoteDocument, content_hash: str
@@ -496,10 +516,15 @@ class Pipeline:
         self, provider: CompanyFacts, company: Company, company_id: int, summary: RunSummary
     ) -> None:
         docs = schema.documents
+        newer = aliased(docs)
         with self._engine.connect() as conn:
+            # Only the current version of a filing gets its facts; earlier versions are not
+            # read (tools/facts.py, retrieval/search.py).
             rows = conn.execute(
                 select(docs.c.id, docs.c.source_url).where(
-                    docs.c.company_id == company_id, docs.c.status.in_(DONE_STATUSES)
+                    docs.c.company_id == company_id,
+                    docs.c.status.in_(DONE_STATUSES),
+                    ~exists().where(newer.c.supersedes_id == docs.c.id),
                 )
             ).all()
         accessions: dict[str, int] = {}
