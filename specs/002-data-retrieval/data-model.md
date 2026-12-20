@@ -34,8 +34,9 @@ and `en_unaccent` (snowball turkish/english + unaccent).
 
 State: `fetched → parsed → chunked → embedded`; any step → `failed`; `failed → fetched` on the
 next run (FR-011). A new hash at a known URL creates a new row with `supersedes_id` set; search,
-facts and SEC company facts use only the current version (no row supersedes it). SEC URLs are
-immutable: a URL already `chunked` or `embedded` is not fetched again.
+facts, SEC company facts and derived KAP quarters use only the current version (no row
+supersedes it). SEC URLs are immutable: a URL already `chunked` or `embedded` is not fetched
+again.
 
 ## sections
 
