@@ -138,8 +138,15 @@ uv sync && npm --prefix web ci
 make lint typecheck test
 ```
 
+## Contributors
+
+- Omar Alfarouk Almohamad ([@OMAR9564](https://github.com/OMAR9564)): maintainer.
+- Ghazal ([@MRGhazal1111](https://github.com/MRGhazal1111)): Phase 4 end-to-end QA runbook
+  ([docs/phase-4-e2e-qa.md](docs/phase-4-e2e-qa.md)).
+
 ## Documentation
 
 - [docs/runbook.md](docs/runbook.md): provisioning, deploy, rollback and repository settings.
+- [docs/phase-4-e2e-qa.md](docs/phase-4-e2e-qa.md): manual end-to-end check of the multi-agent flow.
 - [specs/](specs/): feature specifications, plans and tasks (Spec Kit).
 - [PROJECT_SPEC.md](PROJECT_SPEC.md): full product and technical specification.
